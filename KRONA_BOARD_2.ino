@@ -3,7 +3,7 @@
 
 // =====================================
 // KRONA V3 - BOARD 2
-// Touch interaction controller
+// INTERACTION CONTROLLER
 // =====================================
 
 #define TOUCH_1 D1
