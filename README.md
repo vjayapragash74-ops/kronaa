@@ -1,45 +1,57 @@
 
-# KRONA V3
+# KRONA V3 — Independent AI Voice Assistant
 
-An independent AI voice assistant project built using two ESP8266 ESP-12E boards.
-
-## Main Features
-
-- Cyan animated digital eyes
-- TFT display interface
-- Two touch controls
-- Voice interaction
-- Experimental Hey KRONA wake-word detection
-- Gemini AI cloud integration
-- Speaker and microphone support
-- Dashboard and games
-- Eye colour and expression settings
-- Offline local functions
-- Wi-Fi connectivity
+KRONA V3 is a standalone AI assistant project using two ESP8266 ESP-12E NodeMCU boards and a Gemini-powered cloud server.
 
 ## Hardware
 
 - 2 × ESP8266 ESP-12E NodeMCU
 - 1 × ST7735 TFT display
 - 2 × TTP223 touch sensors
-- 1 × I2S microphone module
-- 1 × MAX98357A amplifier
-- 1 × 8-ohm speaker
+- 1 × INMP441 I2S microphone
+- 1 × MAX98357A I2S amplifier
+- 1 × 8Ω 3W speaker
+- 1 × 3.7V rechargeable battery
 
-## Repository Structure
+## Features
 
-- KRONA_BOARD_1.ino
-- KRONA_BOARD_2.ino
-- main.py
-- requirements.txt
-- render.yaml
-- FIRMWARE_README.md
-- SERVER_README.md
+### Visual interface
+- Cyan digital eyes
+- Eye animations and blinking
+- Expressions and colours
+- Dashboard
+- Visual games
 
-## Cloud
+### Interaction
+- Two touch controls
+- Voice input and output
+- Experimental Hey KRONA wake-word detection
+- Voice-controlled settings
 
-The Python server is designed for deployment on Render and Gemini AI integration.
+### Artificial intelligence
+- Gemini AI
+- Cloud communication
+- Secure device authentication
+- Automatic Wi-Fi reconnection
 
-## Development Status
+### Offline features
+- Local display
+- Eye animations
+- Touch interaction
+- Local games and settings
 
-The project is under development. Hardware integration and feature testing are required.
+## Project files
+
+- `KRONA_BOARD_1.ino` — Display controller
+- `KRONA_BOARD_2.ino` — Interaction controller
+- `main.py` — Cloud AI server
+- `requirements.txt` — Server dependencies
+- `render.yaml` — Render deployment
+- `FIRMWARE_README.md` — Firmware documentation
+- `SERVER_README.md` — Server documentation
+
+## Development status
+
+KRONA V3 is under development.
+
+All hardware interfaces, audio functions, cloud integration and wake-word functionality require integration and validation before the project can be considered complete.
