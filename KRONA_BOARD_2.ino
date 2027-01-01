@@ -1,16 +1,24 @@
 
+#include <Arduino.h>
+
+// =====================================
 // KRONA V3 - BOARD 2
-// Touch controller and sensor coordinator
+// Touch interaction controller
+// =====================================
 
 #define TOUCH_1 D1
 #define TOUCH_2 D2
 
+const unsigned long DEBOUNCE_MS = 180;
+
 bool previousTouch1 = false;
 bool previousTouch2 = false;
 
-unsigned long lastTouchTime = 0;
+unsigned long lastEventTime = 0;
 
-const unsigned long debounceTime = 180;
+void sendEvent(const char *eventName) {
+  Serial.println(eventName);
+}
 
 void setup() {
   Serial.begin(115200);
@@ -18,8 +26,9 @@ void setup() {
   pinMode(TOUCH_1, INPUT);
   pinMode(TOUCH_2, INPUT);
 
-  Serial.println();
-  Serial.println("KRONA BOARD 2 ONLINE");
+  delay(300);
+
+  Serial.println("KRONA_BOARD_2_READY");
 }
 
 void loop() {
@@ -28,24 +37,26 @@ void loop() {
 
   unsigned long now = millis();
 
-  if (now - lastTouchTime >= debounceTime) {
+  bool changed =
+    touch1 != previousTouch1 ||
+    touch2 != previousTouch2;
 
-    if (touch1 && touch2 &&
-        (!previousTouch1 || !previousTouch2)) {
+  if (changed && now - lastEventTime >= DEBOUNCE_MS) {
 
-      Serial.println("BOTH");
-      lastTouchTime = now;
+    if (touch1 && touch2) {
+      sendEvent("BOTH");
     }
-    else if (touch1 && !previousTouch1) {
-
-      Serial.println("TOUCH1");
-      lastTouchTime = now;
+    else if (touch1) {
+      sendEvent("TOUCH1");
     }
-    else if (touch2 && !previousTouch2) {
-
-      Serial.println("TOUCH2");
-      lastTouchTime = now;
+    else if (touch2) {
+      sendEvent("TOUCH2");
     }
+    else {
+      sendEvent("RELEASE");
+    }
+
+    lastEventTime = now;
   }
 
   previousTouch1 = touch1;
