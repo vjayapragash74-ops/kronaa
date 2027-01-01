@@ -1,10 +1,13 @@
 
+#include <Arduino.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
 
+// ====================================
 // KRONA V3 - BOARD 1
-// Display and eye animation controller
+// DISPLAY AND EXPRESSION CONTROLLER
+// ====================================
 
 #define TFT_CS  D6
 #define TFT_DC  D1
@@ -16,9 +19,12 @@ uint16_t eyeColor = ST77XX_CYAN;
 
 bool eyesOpen = true;
 bool happyExpression = false;
+bool dashboardVisible = false;
 
 unsigned long lastBlink = 0;
-unsigned long lastCommand = 0;
+unsigned long lastStatus = 0;
+
+String serialCommand = "";
 
 void drawEyes() {
   tft.fillScreen(ST77XX_BLACK);
@@ -47,36 +53,52 @@ void drawEyes() {
   }
 }
 
-void startupAnimation() {
-  tft.fillScreen(ST77XX_BLACK);
+void showDashboard() {
+  dashboardVisible = true;
 
+  tft.fillScreen(ST77XX_BLACK);
   tft.setTextColor(ST77XX_CYAN);
   tft.setTextSize(2);
-  tft.setCursor(29, 28);
+  tft.setCursor(10, 10);
   tft.println("KRONA");
 
   tft.setTextSize(1);
-  tft.setCursor(35, 55);
-  tft.println("SYSTEM ONLINE");
+  tft.setCursor(10, 45);
+  tft.println("1. EYES");
 
-  delay(1200);
+  tft.setCursor(10, 60);
+  tft.println("2. GAMES");
 
-  drawEyes();
+  tft.setCursor(10, 75);
+  tft.println("3. SETTINGS");
+
+  tft.setCursor(10, 105);
+  tft.println("SYSTEM READY");
 }
 
 void processCommand(String command) {
   command.trim();
 
-  if (command == "HAPPY") {
+  if (command == "EYES") {
+    dashboardVisible = false;
+    drawEyes();
+  }
+  else if (command == "DASHBOARD") {
+    showDashboard();
+  }
+  else if (command == "HAPPY") {
     happyExpression = true;
+    dashboardVisible = false;
     drawEyes();
   }
   else if (command == "NORMAL") {
     happyExpression = false;
     eyesOpen = true;
+    dashboardVisible = false;
     drawEyes();
   }
   else if (command == "BLINK") {
+    dashboardVisible = false;
     eyesOpen = false;
     drawEyes();
     delay(180);
@@ -99,6 +121,9 @@ void processCommand(String command) {
     eyeColor = ST77XX_RED;
     drawEyes();
   }
+  else if (command == "PING") {
+    Serial.println("BOARD1_PONG");
+  }
 }
 
 void setup() {
@@ -107,13 +132,26 @@ void setup() {
   tft.initR(INITR_BLACKTAB);
   tft.setRotation(1);
 
-  startupAnimation();
+  tft.fillScreen(ST77XX_BLACK);
+
+  tft.setTextColor(ST77XX_CYAN);
+  tft.setTextSize(2);
+  tft.setCursor(29, 28);
+  tft.println("KRONA");
+
+  delay(1000);
+
+  drawEyes();
+
+  lastBlink = millis();
+
+  Serial.println("KRONA_BOARD_1_READY");
 }
 
 void loop() {
   unsigned long now = millis();
 
-  if (now - lastBlink >= 4000) {
+  if (!dashboardVisible && now - lastBlink >= 4000) {
     eyesOpen = false;
     drawEyes();
 
@@ -125,9 +163,16 @@ void loop() {
     lastBlink = millis();
   }
 
-  if (Serial.available()) {
-    String command = Serial.readStringUntil('\n');
-    processCommand(command);
+  while (Serial.available()) {
+    char incoming = Serial.read();
+
+    if (incoming == '\n') {
+      processCommand(serialCommand);
+      serialCommand = "";
+    }
+    else if (incoming != '\r' && serialCommand.length() < 40) {
+      serialCommand += incoming;
+    }
   }
 
   yield();
