@@ -1,179 +1,218 @@
 
-#include <Arduino.h>
+#include <ESP8266WiFi.h>
+#include <ESP8266HTTPClient.h>
+#include <WiFiClientSecureBearSSL.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
 
-// ====================================
-// KRONA V3 - BOARD 1
-// DISPLAY AND EXPRESSION CONTROLLER
-// ====================================
+// ---------- WIFI SETTINGS ----------
+const char* WIFI_SSID = "YOUR_WIFI_NAME";
+const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 
+// ---------- KRONA SERVER ----------
+const char* SERVER_URL =
+  "https://krona-8bic.onrender.com/chat";
+
+// Keep this token private.
+// Enter the same token configured in Render.
+const char* KRONA_TOKEN = "YOUR_PRIVATE_ACCESS_TOKEN";
+
+// ---------- TFT DISPLAY ----------
 #define TFT_CS  D6
 #define TFT_DC  D1
 #define TFT_RST D2
 
 Adafruit_ST7735 tft(TFT_CS, TFT_DC, TFT_RST);
 
-uint16_t eyeColor = ST77XX_CYAN;
+String serialInput = "";
+bool wifiConnected = false;
 
-bool eyesOpen = true;
-bool happyExpression = false;
-bool dashboardVisible = false;
+// ---------- JSON ESCAPING ----------
+String jsonEscape(String value) {
+  String output = "";
 
-unsigned long lastBlink = 0;
-unsigned long lastStatus = 0;
+  for (unsigned int i = 0; i < value.length(); i++) {
+    char c = value[i];
 
-String serialCommand = "";
+    if (c == '"' || c == '\\') {
+      output += '\\';
+      output += c;
+    } else if (c == '\n') {
+      output += "\\n";
+    } else if (c == '\r') {
+      output += "\\r";
+    } else {
+      output += c;
+    }
+  }
 
-void drawEyes() {
+  return output;
+}
+
+// ---------- DISPLAY ----------
+void showMessage(String title, String message) {
   tft.fillScreen(ST77XX_BLACK);
+  tft.setTextWrap(true);
 
-  if (eyesOpen) {
-    tft.fillRoundRect(
-      22, 43, 48, 39, 12, eyeColor
-    );
+  tft.setTextColor(ST77XX_CYAN);
+  tft.setTextSize(1);
+  tft.setCursor(5, 8);
+  tft.println(title);
 
-    tft.fillRoundRect(
-      90, 43, 48, 39, 12, eyeColor
-    );
+  tft.drawFastHLine(5, 23, 150, ST77XX_CYAN);
 
-    if (happyExpression) {
-      tft.fillRect(22, 43, 48, 12, ST77XX_BLACK);
-      tft.fillRect(90, 43, 48, 12, ST77XX_BLACK);
+  tft.setTextColor(ST77XX_WHITE);
+  tft.setCursor(5, 32);
+  tft.println(message);
+}
+
+// ---------- WIFI ----------
+void connectWiFi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  showMessage("KRONA V3", "Connecting to WiFi...");
+
+  Serial.println("Connecting to WiFi");
+
+  unsigned long startTime = millis();
+
+  while (WiFi.status() != WL_CONNECTED &&
+         millis() - startTime < 20000) {
+    delay(500);
+    Serial.print(".");
+    yield();
+  }
+
+  wifiConnected = WiFi.status() == WL_CONNECTED;
+
+  if (wifiConnected) {
+    Serial.println();
+    Serial.println("WIFI_CONNECTED");
+    Serial.println(WiFi.localIP());
+
+    showMessage("KRONA ONLINE", "WiFi connected.");
+  } else {
+    Serial.println();
+    Serial.println("WIFI_FAILED");
+
+    showMessage("KRONA", "WiFi connection failed.");
+  }
+}
+
+// ---------- SEND QUESTION TO AI ----------
+void askKrona(String question) {
+  question.trim();
+
+  if (question.length() == 0) {
+    return;
+  }
+
+  if (WiFi.status() != WL_CONNECTED) {
+    showMessage("KRONA", "WiFi disconnected.");
+    Serial.println("ERROR: WIFI DISCONNECTED");
+    return;
+  }
+
+  showMessage("KRONA THINKING", "Contacting Gemini AI...");
+  Serial.println("Sending question...");
+
+  BearSSL::WiFiClientSecure secureClient;
+
+  // For initial testing only.
+  // Production firmware should validate the server certificate.
+  secureClient.setInsecure();
+
+  HTTPClient https;
+
+  if (!https.begin(secureClient, SERVER_URL)) {
+    Serial.println("ERROR: SERVER CONNECTION FAILED");
+    showMessage("KRONA ERROR", "Server connection failed.");
+    return;
+  }
+
+  https.addHeader("Content-Type", "application/json");
+  https.addHeader("x-krona-token", KRONA_TOKEN);
+
+  String body = "{\"message\":\"" + jsonEscape(question) + "\"}";
+
+  int httpCode = https.POST(body);
+
+  if (httpCode > 0) {
+    String response = https.getString();
+
+    Serial.println("SERVER RESPONSE:");
+    Serial.println(response);
+
+    if (httpCode == 200) {
+      int start = response.indexOf("\"reply\":\"");
+
+      if (start >= 0) {
+        start += 9;
+        int finish = response.indexOf("\"", start);
+
+        if (finish > start) {
+          String reply = response.substring(start, finish);
+          showMessage("KRONA REPLY", reply);
+          Serial.println("KRONA: " + reply);
+        } else {
+          showMessage("KRONA", "AI replied. Check Serial Monitor.");
+        }
+      } else {
+        showMessage("KRONA", "AI replied. Check Serial Monitor.");
+      }
+    } else {
+      Serial.print("HTTP ERROR: ");
+      Serial.println(httpCode);
+      showMessage("KRONA ERROR", "Server error. Check Serial Monitor.");
     }
   } else {
-    tft.fillRoundRect(
-      22, 60, 48, 5, 3, eyeColor
-    );
-
-    tft.fillRoundRect(
-      90, 60, 48, 5, 3, eyeColor
-    );
+    Serial.print("REQUEST ERROR: ");
+    Serial.println(https.errorToString(httpCode));
+    showMessage("KRONA ERROR", "Request failed.");
   }
+
+  https.end();
 }
 
-void showDashboard() {
-  dashboardVisible = true;
-
-  tft.fillScreen(ST77XX_BLACK);
-  tft.setTextColor(ST77XX_CYAN);
-  tft.setTextSize(2);
-  tft.setCursor(10, 10);
-  tft.println("KRONA");
-
-  tft.setTextSize(1);
-  tft.setCursor(10, 45);
-  tft.println("1. EYES");
-
-  tft.setCursor(10, 60);
-  tft.println("2. GAMES");
-
-  tft.setCursor(10, 75);
-  tft.println("3. SETTINGS");
-
-  tft.setCursor(10, 105);
-  tft.println("SYSTEM READY");
-}
-
-void processCommand(String command) {
-  command.trim();
-
-  if (command == "EYES") {
-    dashboardVisible = false;
-    drawEyes();
-  }
-  else if (command == "DASHBOARD") {
-    showDashboard();
-  }
-  else if (command == "HAPPY") {
-    happyExpression = true;
-    dashboardVisible = false;
-    drawEyes();
-  }
-  else if (command == "NORMAL") {
-    happyExpression = false;
-    eyesOpen = true;
-    dashboardVisible = false;
-    drawEyes();
-  }
-  else if (command == "BLINK") {
-    dashboardVisible = false;
-    eyesOpen = false;
-    drawEyes();
-    delay(180);
-    eyesOpen = true;
-    drawEyes();
-  }
-  else if (command == "CYAN") {
-    eyeColor = ST77XX_CYAN;
-    drawEyes();
-  }
-  else if (command == "GREEN") {
-    eyeColor = ST77XX_GREEN;
-    drawEyes();
-  }
-  else if (command == "BLUE") {
-    eyeColor = ST77XX_BLUE;
-    drawEyes();
-  }
-  else if (command == "RED") {
-    eyeColor = ST77XX_RED;
-    drawEyes();
-  }
-  else if (command == "PING") {
-    Serial.println("BOARD1_PONG");
-  }
-}
-
+// ---------- SETUP ----------
 void setup() {
   Serial.begin(115200);
+  delay(500);
 
   tft.initR(INITR_BLACKTAB);
   tft.setRotation(1);
 
-  tft.fillScreen(ST77XX_BLACK);
+  showMessage("KRONA V3", "Starting...");
+  connectWiFi();
 
-  tft.setTextColor(ST77XX_CYAN);
-  tft.setTextSize(2);
-  tft.setCursor(29, 28);
-  tft.println("KRONA");
-
-  delay(1000);
-
-  drawEyes();
-
-  lastBlink = millis();
-
-  Serial.println("KRONA_BOARD_1_READY");
+  Serial.println();
+  Serial.println("KRONA_READY");
+  Serial.println("Type ASK:your question");
 }
 
+// ---------- MAIN LOOP ----------
 void loop() {
-  unsigned long now = millis();
+  while (Serial.available()) {
+    char c = Serial.read();
 
-  if (!dashboardVisible && now - lastBlink >= 4000) {
-    eyesOpen = false;
-    drawEyes();
+    if (c == '\n' || c == '\r') {
+      if (serialInput.startsWith("ASK:")) {
+        String question = serialInput.substring(4);
+        askKrona(question);
+      }
 
-    delay(180);
-
-    eyesOpen = true;
-    drawEyes();
-
-    lastBlink = millis();
+      serialInput = "";
+    } else if (serialInput.length() < 4000) {
+      serialInput += c;
+    }
   }
 
-  while (Serial.available()) {
-    char incoming = Serial.read();
-
-    if (incoming == '\n') {
-      processCommand(serialCommand);
-      serialCommand = "";
-    }
-    else if (incoming != '\r' && serialCommand.length() < 40) {
-      serialCommand += incoming;
-    }
+  if (WiFi.status() != WL_CONNECTED) {
+    wifiConnected = false;
   }
 
   yield();
 }
+
